@@ -710,8 +710,7 @@ button.shot{cursor:zoom-in;border:0;padding:0;text-align:left}
 .toast.is-on{opacity:1;transform:translate(-50%,0)}
 
 /* ---------- reveal ---------- */
-.js .reveal{opacity:0;transform:translateY(18px);transition:opacity .9s var(--ease),transform .9s var(--ease);transition-delay:calc(var(--i,0) * 70ms)}
-.js .reveal.is-in{opacity:1;transform:none}
+/* 스크롤 등장 효과는 사용하지 않음 (히어로만 움직임) */
 
 /* =========================================================
    responsive
@@ -848,7 +847,6 @@ button.shot{cursor:zoom-in;border:0;padding:0;text-align:left}
 }
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
-  .js .reveal{opacity:1;transform:none;transition:none}
   .shot img,.player:hover .player__poster{transition:none}
   .hero__bg{transform:none}
 }
@@ -897,22 +895,6 @@ button.shot{cursor:zoom-in;border:0;padding:0;text-align:left}
   @keyframes heroExit{to{opacity:0;transform:translateY(-48px)}}
 }
 
-/* 사진 커튼: 구역이 화면에 들어오면 위에서 아래로 열리고, 사진은 살짝 당겨졌다 제자리로 */
-.js .reveal .shot,.js .reveal .excl__media{clip-path:inset(0 0 100% 0);transition:clip-path 1.15s var(--ease);transition-delay:calc(var(--i,0) * 70ms + var(--k,0) * 130ms + .1s)}
-.js .reveal.is-in .shot,.js .reveal.is-in .excl__media{clip-path:inset(0)}
-.shot img,.excl__media img{transition:transform 1.4s var(--ease),scale 1.7s var(--ease)}
-.js .reveal .shot img,.js .reveal .excl__media img{scale:1.14}
-.js .reveal.is-in .shot img,.js .reveal.is-in .excl__media img{scale:1}
-.sblock__media .shot+.shot,.resblock__grid .shot:nth-child(2),.excl__slots .shot:nth-child(2){--k:1}
-.resblock__grid .shot:nth-child(3){--k:2}
-
-/* 섹션 머리: 큰 번호가 옆에서 들어오고 제목 위로 선이 그려짐 */
-.js .reveal .shead__no{display:inline-block;opacity:0;transform:translateX(-18px);transition:opacity 1s var(--ease) .15s,transform 1s var(--ease) .15s}
-.js .reveal.is-in .shead__no{opacity:1;transform:none}
-.eyebrow::before{transform-origin:left;transition:transform .9s var(--ease) .2s}
-.js .reveal .eyebrow::before{transform:scaleX(0)}
-.js .reveal.is-in .eyebrow::before{transform:none}
-
 /* 영상 플레이어: 탭 전환 시 포스터 교차, 재생 버튼 파동 */
 .player__poster.is-swap{animation:posterIn .8s var(--ease)}
 @keyframes posterIn{from{opacity:0;transform:scale(1.07)}}
@@ -925,10 +907,6 @@ button.shot{cursor:zoom-in;border:0;padding:0;text-align:left}
 @media (prefers-reduced-motion:reduce){
   .splash,.progress{display:none}
   .hero__bg,.hero__top,.hero__eyebrow,.hero h1,.hero__lead,.hero__actions,.hero__facts .fact,.hero__facts::before,.hero__in,.player__play::after,.player__poster.is-swap,.rate__panel:not([hidden]){animation:none}
-  .js .reveal .shot,.js .reveal .excl__media{clip-path:none;transition:none}
-  .js .reveal .shot img,.js .reveal .excl__media img{scale:1}
-  .js .reveal .shead__no{opacity:1;transform:none;transition:none}
-  .js .reveal .eyebrow::before{transform:none}
 }
 </style>
 </head>
@@ -2383,7 +2361,7 @@ button.shot{cursor:zoom-in;border:0;padding:0;text-align:left}
         }, wait);
       });
     }, { threshold: 0.6 });
-    $$('.fact__k').forEach(function (el) { countIo.observe(el); });
+    $$('.hero .fact__k').forEach(function (el) { countIo.observe(el); });
   }
 
   /* =========================================================
