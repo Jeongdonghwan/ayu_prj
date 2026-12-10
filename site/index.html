@@ -506,7 +506,7 @@ button.shot{cursor:zoom-in;border:0;padding:0;text-align:left}
 .player__play:hover{background:var(--bronze);border-color:var(--bronze);transform:translate(-50%,-50%) scale(1.06)}
 .player.is-playing .player__play{display:none}
 .player__slot{position:absolute;top:16px;right:16px;z-index:3;font-size:9px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:#fff;background:rgba(10,10,9,.5);border:1px dashed rgba(255,255,255,.45);padding:6px 10px}
-.player.is-playing .player__slot{display:none}
+.player.is-playing .player__slot,.player.is-playing .player__cap{display:none}
 .player__cap{position:absolute;left:0;right:0;bottom:0;z-index:3;display:flex;align-items:flex-end;justify-content:space-between;gap:20px;padding:clamp(18px,2.4vw,32px);color:#fff;background:linear-gradient(0deg,rgba(6,6,5,.82),rgba(6,6,5,0))}
 .player__kicker{font-family:var(--latin);font-size:11px;letter-spacing:.24em;text-transform:uppercase;color:rgba(255,255,255,.7)}
 .player__title{margin-top:6px;font-size:clamp(16px,1.5vw,22px);font-weight:600;letter-spacing:-.02em}
@@ -2536,6 +2536,8 @@ button.shot{cursor:zoom-in;border:0;padding:0;text-align:left}
       el = document.createElement('video');
       el.src = v.mp4Url;
       el.controls = true;
+      el.setAttribute("controlsList", "nodownload noplaybackrate noremoteplayback");
+      el.disablePictureInPicture = true;
       el.autoplay = true;
       el.playsInline = true;
       if (v.poster) el.poster = v.poster;
