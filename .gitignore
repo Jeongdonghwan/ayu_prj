@@ -1,3 +1,7 @@
 _src/
 _thumbs/
 *.zip
+.env
+data/
+__pycache__/
+venv/
