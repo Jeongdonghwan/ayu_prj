@@ -13,6 +13,8 @@ import time
 from datetime import datetime, timedelta, timezone
 from functools import wraps
 
+from werkzeug.security import check_password_hash, generate_password_hash
+
 from flask import Flask, g, jsonify, redirect, render_template_string, request, session, url_for
 
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -48,6 +50,7 @@ def db():
         g.db.execute(
             'CREATE TABLE IF NOT EXISTS inquiries (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT NOT NULL, ip TEXT, '
             + ', '.join('"%s" TEXT' % f for f, _, _ in FIELDS) + ')')
+        g.db.execute('CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT)')
     return g.db
 
 
@@ -87,6 +90,14 @@ FAILS = {}  # ip -> [실패 횟수, 마지막 실패 시각]. ponytail: 프로�
 MAX_FAILS, LOCK_SEC = 5, 600
 
 
+def check_pw(pw):
+    """어드민에서 바꾼 비밀번호(DB, 해시)가 있으면 그것, 없으면 .env 의 ADMIN_PW."""
+    row = db().execute("SELECT v FROM settings WHERE k = 'admin_pw_hash'").fetchone()
+    if row:
+        return check_password_hash(row[0], pw)
+    return bool(ADMIN_PW) and hmac.compare_digest(pw.encode(), ADMIN_PW.encode())
+
+
 def login_required(view):
     @wraps(view)
     def wrapped(*a, **kw):
@@ -114,8 +125,7 @@ def login():
             error = '로그인 시도가 많습니다. 10분 뒤 다시 시도해 주세요.'
         else:
             ok_id = hmac.compare_digest(request.form.get('id', '').encode(), ADMIN_ID.encode())
-            ok_pw = hmac.compare_digest(request.form.get('pw', '').encode(), ADMIN_PW.encode())
-            if ADMIN_PW and ok_id and ok_pw:
+            if check_pw(request.form.get('pw', '')) and ok_id:
                 FAILS.pop(ip, None)
                 session.clear()
                 session.permanent = True
@@ -130,6 +140,25 @@ def login():
 def logout():
     session.clear()
     return redirect(url_for('login'))
+
+
+@app.route('/admin/password', methods=['GET', 'POST'])
+@login_required
+def password():
+    msg, ok = '', False
+    if request.method == 'POST':
+        cur, new, new2 = (request.form.get(k, '') for k in ('cur', 'new', 'new2'))
+        if not check_pw(cur):
+            msg = '현재 비밀번호가 맞지 않습니다.'
+        elif len(new) < 8:
+            msg = '새 비밀번호는 8자 이상으로 정해 주세요.'
+        elif new != new2:
+            msg = '새 비밀번호 두 칸이 서로 다릅니다.'
+        else:
+            db().execute("INSERT OR REPLACE INTO settings (k, v) VALUES ('admin_pw_hash', ?)", (generate_password_hash(new),))
+            db().commit()
+            msg, ok = '비밀번호를 바꿨습니다. 다음 로그인부터 새 비밀번호를 쓰세요.', True
+    return render_template_string(PASSWORD_HTML, msg=msg, ok=ok)
 
 
 @app.get('/admin')
@@ -147,7 +176,8 @@ STYLE = '''<meta charset="utf-8"><meta name="viewport" content="width=device-wid
 header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 24px;background:#111110;color:#fff}
 header b{font:500 18px Georgia,serif;letter-spacing:.28em}header span{font-size:12px;color:#C0A377;margin-left:12px;letter-spacing:.08em}
 button,.btn{font:inherit;cursor:pointer;border:1px solid #121210;background:#121210;color:#fff;padding:9px 18px;border-radius:2px}
-header button{background:none;border-color:rgba(255,255,255,.4)}
+header button{background:none;border-color:rgba(255,255,255,.4)}header nav{display:flex;align-items:center;gap:18px}header a{color:#fff;font-size:13px}
+.ok{margin-top:14px;color:#2E6B3A;font-size:13px}form.login .back{display:block;margin-top:16px;text-align:center;font-size:13px;color:#57564F}
 main{max-width:1200px;margin:0 auto;padding:24px}
 .card{background:#fff;border:1px solid #D8D5CD;margin-bottom:12px}
 summary{display:grid;grid-template-columns:150px 1.2fr 1fr 1fr 1.4fr;gap:12px;padding:14px 18px;cursor:pointer;list-style:none;align-items:center}
@@ -176,7 +206,7 @@ LOGIN_HTML = '''<!DOCTYPE html><html lang="ko"><head><title>AYU SPACE 관리자 
 
 ADMIN_HTML = '''<!DOCTYPE html><html lang="ko"><head><title>AYU SPACE 대관 문의 목록</title>''' + STYLE + '''</head><body>
 <header><div><b>AYU SPACE</b><span>대관 문의</span></div>
-  <form method="post" action="{{ url_for('logout') }}"><button type="submit">로그아웃</button></form></header>
+  <nav><a href="{{ url_for('password') }}">비밀번호 변경</a><form method="post" action="{{ url_for('logout') }}"><button type="submit">로그아웃</button></form></nav></header>
 <main>
   <p class="count">접수된 문의 {{ rows|length }}건 · 최근 순 (줄을 누르면 전체 내용이 열립니다)</p>
   {% for r in rows %}
@@ -189,3 +219,14 @@ ADMIN_HTML = '''<!DOCTYPE html><html lang="ko"><head><title>AYU SPACE 대관 문
   <p class="empty">아직 접수된 문의가 없습니다.</p>
   {% endfor %}
 </main></body></html>'''
+
+PASSWORD_HTML = '''<!DOCTYPE html><html lang="ko"><head><title>AYU SPACE 관리자 비밀번호 변경</title>''' + STYLE + '''</head><body>
+<form class="login" method="post">
+  <h1>비밀번호 변경</h1>
+  <label for="cur">현재 비밀번호</label><input id="cur" name="cur" type="password" autocomplete="current-password" required autofocus>
+  <label for="new">새 비밀번호 (8자 이상)</label><input id="new" name="new" type="password" autocomplete="new-password" minlength="8" required>
+  <label for="new2">새 비밀번호 확인</label><input id="new2" name="new2" type="password" autocomplete="new-password" minlength="8" required>
+  <button type="submit">변경</button>
+  {% if msg %}<p class="{{ 'ok' if ok else 'err' }}" role="status">{{ msg }}</p>{% endif %}
+  <a class="back" href="{{ url_for('admin') }}">문의 목록으로</a>
+</form></body></html>'''
