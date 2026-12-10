@@ -2214,9 +2214,10 @@ button.shot{cursor:zoom-in;border:0;padding:0;text-align:left}
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
     </button>
     <h3 id="modalTitle">문의 내용 확인</h3>
-    <p>아래 내용을 복사해 메일이나 카카오톡으로 보내주세요. 전화로 바로 연결할 수도 있습니다.</p>
+    <p id="modalDesc">아래 내용을 복사해 메일이나 카카오톡으로 보내주세요. 전화로 바로 연결할 수도 있습니다.</p>
     <pre class="modal__summary" id="modalSummary"></pre>
     <div class="modal__actions">
+      <button type="button" class="btn btn--ink" id="modalOk" data-close hidden>확인</button>
       <button type="button" class="btn btn--ink" id="modalCopy">내용 복사</button>
       <a class="btn btn--line js-mail" id="modalMail" href="mailto:ayuone.official@gmail.com">메일로 보내기</a>
       <a class="btn btn--line js-tel" id="modalTel" href="tel:01071732543">전화하기</a>
@@ -2660,9 +2661,19 @@ button.shot{cursor:zoom-in;border:0;padding:0;text-align:left}
     return lines.filter(function (l) { return l !== ''; }).join('\n');
   }
 
-  function openModal(text, company) {
+  var MODAL_TEXT = {
+    ask:  ['문의 내용 확인', '아래 내용을 복사해 메일이나 카카오톡으로 보내주세요. 전화로 바로 연결할 수도 있습니다.'],
+    done: ['문의가 접수되었습니다', '아래 내용으로 접수했습니다. 담당자가 확인한 뒤 남겨주신 연락처로 순차적으로 연락드립니다.']
+  };
+
+  function openModal(text, company, done) {
     if (!modal) return;
     modalText = text;
+    var mt = MODAL_TEXT[done ? 'done' : 'ask'];
+    if ($('#modalTitle')) $('#modalTitle').textContent = mt[0];
+    if ($('#modalDesc')) $('#modalDesc').textContent = mt[1];
+    ['#modalCopy', '#modalMail'].forEach(function (s) { if ($(s)) $(s).hidden = !!done; });
+    if ($('#modalOk')) $('#modalOk').hidden = !done;
     if (modalSummary) modalSummary.textContent = text;
     var mailLink = $('#modalMail');
     if (mailLink) {
@@ -2673,7 +2684,7 @@ button.shot{cursor:zoom-in;border:0;padding:0;text-align:left}
     modal.classList.add('is-open');
     modal.setAttribute('aria-hidden', 'false');
     document.body.classList.add('is-locked');
-    var closeBtn = $('.modal__close', modal);
+    var closeBtn = done ? $('#modalOk') : $('.modal__close', modal);
     if (closeBtn) closeBtn.focus();
   }
 
@@ -2717,6 +2728,7 @@ button.shot{cursor:zoom-in;border:0;padding:0;text-align:left}
       }).then(function (res) {
         if (!res.ok) throw new Error('HTTP ' + res.status);
         form.reset();
+        openModal(text, d.company, true);
         setStatus('ok', '문의가 접수되었습니다. 담당자 확인 후 순차적으로 연락드립니다.');
       }).catch(function () {
         setStatus('error', '전송이 완료되지 않았습니다. 아래 내용을 복사해 메일이나 전화로 보내주세요.');

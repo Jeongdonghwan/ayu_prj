@@ -51,6 +51,8 @@ def db():
             'CREATE TABLE IF NOT EXISTS inquiries (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT NOT NULL, ip TEXT, '
             + ', '.join('"%s" TEXT' % f for f, _, _ in FIELDS) + ')')
         g.db.execute('CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT)')
+        if 'done' not in [c[1] for c in g.db.execute('PRAGMA table_info(inquiries)')]:   # 먼저 만들어진 DB 에 확인 표시 칸 추가
+            g.db.execute('ALTER TABLE inquiries ADD COLUMN done INTEGER NOT NULL DEFAULT 0')
     return g.db
 
 
@@ -142,6 +144,22 @@ def logout():
     return redirect(url_for('login'))
 
 
+@app.post('/admin/inquiry/<int:iid>/done')
+@login_required
+def toggle_done(iid):
+    db().execute('UPDATE inquiries SET done = 1 - done WHERE id = ?', (iid,))
+    db().commit()
+    return redirect(url_for('admin') + '#q%d' % iid)
+
+
+@app.post('/admin/inquiry/<int:iid>/delete')
+@login_required
+def delete(iid):
+    db().execute('DELETE FROM inquiries WHERE id = ?', (iid,))
+    db().commit()
+    return redirect(url_for('admin'))
+
+
 @app.route('/admin/password', methods=['GET', 'POST'])
 @login_required
 def password():
@@ -180,11 +198,14 @@ header button{background:none;border-color:rgba(255,255,255,.4)}header nav{displ
 .ok{margin-top:14px;color:#2E6B3A;font-size:13px}form.login .back{display:block;margin-top:16px;text-align:center;font-size:13px;color:#57564F}
 main{max-width:1200px;margin:0 auto;padding:24px}
 .card{background:#fff;border:1px solid #D8D5CD;margin-bottom:12px}
-summary{display:grid;grid-template-columns:150px 1.2fr 1fr 1fr 1.4fr;gap:12px;padding:14px 18px;cursor:pointer;list-style:none;align-items:center}
+summary{display:grid;grid-template-columns:72px 140px 1.2fr 1fr 1fr 1.4fr;gap:12px;padding:14px 18px;cursor:pointer;list-style:none;align-items:center}
 summary::-webkit-details-marker{display:none}summary time{color:#8B8981;font-size:12.5px}summary b{font-weight:600}
 details[open] summary{border-bottom:1px solid #E7E4DD;background:#FAF9F6}
 dl{margin:0;padding:6px 18px 16px;display:grid;grid-template-columns:130px 1fr}
 dt,dd{margin:0;padding:9px 0;border-bottom:1px solid #F0EEE8}dt{color:#8B8981;font-size:12px}dd{white-space:pre-wrap;word-break:break-word}
+.tag{font-size:11px;font-weight:600;padding:3px 0;text-align:center;border:1px solid #8A6A3C;color:#8A6A3C}.tag.is-done{border-color:#D8D5CD;color:#8B8981}
+.card.is-done summary b,.card.is-done summary span{color:#8B8981}
+.acts{display:flex;gap:8px;padding:0 18px 18px}.acts button{padding:8px 16px;font-size:13px}.acts .line{background:#fff;color:#121210}.acts .del{background:#fff;border-color:#C9B4AE;color:#A3341F}.acts form:last-child{margin-left:auto}
 .empty{padding:60px 20px;text-align:center;color:#8B8981;background:#fff;border:1px dashed #D8D5CD}
 .count{margin:0 0 16px;color:#57564F}
 form.login{max-width:340px;margin:12vh auto;background:#fff;border:1px solid #D8D5CD;padding:30px}
@@ -192,7 +213,7 @@ form.login h1{margin:0 0 20px;font:500 20px Georgia,serif;letter-spacing:.28em;t
 form.login label{display:block;font-size:12px;color:#57564F;margin-top:14px}
 form.login input{width:100%;margin-top:6px;padding:11px 12px;font:inherit;border:1px solid #D8D5CD;border-radius:2px}
 form.login button{width:100%;margin-top:22px;padding:12px}.err{margin-top:14px;color:#A3341F;font-size:13px}
-@media (max-width:760px){summary{grid-template-columns:1fr 1fr}summary span:nth-of-type(n+3){display:none}dl{grid-template-columns:96px 1fr}main{padding:14px}}
+@media (max-width:760px){summary{grid-template-columns:64px 1fr 1fr}summary span:not(.tag){display:none}dl{grid-template-columns:96px 1fr}main{padding:14px}}
 </style>'''
 
 LOGIN_HTML = '''<!DOCTYPE html><html lang="ko"><head><title>AYU SPACE 관리자 로그인</title>''' + STYLE + '''</head><body>
@@ -208,12 +229,16 @@ ADMIN_HTML = '''<!DOCTYPE html><html lang="ko"><head><title>AYU SPACE 대관 문
 <header><div><b>AYU SPACE</b><span>대관 문의</span></div>
   <nav><a href="{{ url_for('password') }}">비밀번호 변경</a><form method="post" action="{{ url_for('logout') }}"><button type="submit">로그아웃</button></form></nav></header>
 <main>
-  <p class="count">접수된 문의 {{ rows|length }}건 · 최근 순 (줄을 누르면 전체 내용이 열립니다)</p>
+  <p class="count">접수된 문의 {{ rows|length }}건 · 미확인 {{ rows|rejectattr('done')|list|length }}건 · 최근 순 (줄을 누르면 전체 내용이 열립니다)</p>
   {% for r in rows %}
-  <details class="card">
-    <summary><time>{{ r['created_at'][:16].replace('T', ' ') }}</time><b>{{ r['company'] }}</b><span>{{ r['contactName'] }}</span><span>{{ r['phone'] }}</span><span>{{ r['eventType'] }} · {{ r['space'] }}</span></summary>
+  <details class="card{{ ' is-done' if r['done'] }}" id="q{{ r['id'] }}">
+    <summary><span class="tag{{ ' is-done' if r['done'] }}">{{ '확인' if r['done'] else '새 문의' }}</span><time>{{ r['created_at'][:16].replace('T', ' ') }}</time><b>{{ r['company'] }}</b><span>{{ r['contactName'] }}</span><span>{{ r['phone'] }}</span><span>{{ r['eventType'] }} · {{ r['space'] }}</span></summary>
     <dl>{% for f, label, _ in fields %}{% if r[f] %}<dt>{{ label }}</dt><dd>{% if f == 'phone' %}<a href="tel:{{ r[f] }}">{{ r[f] }}</a>{% elif f == 'email' %}<a href="mailto:{{ r[f] }}">{{ r[f] }}</a>{% else %}{{ r[f] }}{% endif %}</dd>{% endif %}{% endfor %}
       <dt>접수 번호</dt><dd>#{{ r['id'] }}</dd></dl>
+    <div class="acts">
+      <form method="post" action="{{ url_for('toggle_done', iid=r['id']) }}"><button type="submit" class="{{ 'line' if r['done'] }}">{{ '미확인으로 되돌리기' if r['done'] else '확인 완료로 표시' }}</button></form>
+      <form method="post" action="{{ url_for('delete', iid=r['id']) }}" onsubmit="return confirm('이 문의를 삭제할까요? 되돌릴 수 없습니다.')"><button type="submit" class="del">삭제</button></form>
+    </div>
   </details>
   {% else %}
   <p class="empty">아직 접수된 문의가 없습니다.</p>
